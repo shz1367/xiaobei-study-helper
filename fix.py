@@ -6,13 +6,12 @@ os.chdir(str(BASE))
 WEB = BASE / "web"
 WEB.mkdir(exist_ok=True)
 
-# 1. 自动写入配置与 API Key
-cfg = {
-    "api_key": "<REDACTED_API_KEY>",
-    "base_url": "https://api.deepseek.com",
-    "model": "deepseek-chat"
-}
-(BASE / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+# 1. 保留已有配置（API Key 只从环境变量读取，不写入源码）
+cfg_path = BASE / "config.json"
+cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+key = os.environ.get("DEEPSEEK_API_KEY", cfg.get("api_key", ""))
+cfg = {"api_key": key, "base_url": cfg.get("base_url", "https://api.deepseek.com"), "model": cfg.get("model", "deepseek-chat")}
+cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
 
 # 2. 重写 app.py，改用内置 HTTP 服务加载页面，保证 pywebview 桥接一定注入
 app_py = r"""import os, sys
