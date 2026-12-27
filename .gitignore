@@ -1,0 +1,15 @@
+config.json
+*.db
+__pycache__/
+*.py[cod]
+uploads/
+.workbuddy/
+venv/
+.venv/
+build/
+dist/
+*.spec
+*.key
+*.pem
+id_rsa*
+.env
