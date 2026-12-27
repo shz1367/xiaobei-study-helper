@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>小北学习助手</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Microsoft YaHei",sans-serif;background:#f4f7fb;color:#1f2937}
+.app-shell{display:flex;height:100vh;overflow:hidden}
+.sidebar{width:230px;background:#fff;border-right:1px solid #e5eaf2;display:flex;flex-direction:column;padding:18px 14px}
+.brand{display:flex;align-items:center;gap:10px;padding:6px 8px 18px}
+.brand-dot{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#60a5fa)}
+.brand-name{font-weight:700;font-size:17px}
+.brand-sub{font-size:11px;color:#6b7280;margin-top:2px}
+.nav{display:flex;flex-direction:column;gap:8px;flex:1}
+.nav-item{border:none;background:transparent;text-align:left;padding:11px 12px;border-radius:10px;cursor:pointer;font-size:14px;color:#374151}
+.nav-item:hover{background:#eff6ff;color:#1d4ed8}
+.nav-item.active{background:#dbeafe;color:#1d4ed8;font-weight:600}
+.sidebar-footer{padding-top:10px}
+.main{flex:1;padding:24px 28px;overflow-y:auto}
+.view{display:none}
+.view.active{display:block}
+.view-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:16px}
+.view-header h1{margin:0;font-size:22px}
+.sub{color:#6b7280;font-size:13px;margin:6px 0 0}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid transparent;border-radius:9px;padding:9px 14px;font-size:13px;cursor:pointer;font-weight:500}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn-primary{background:#2563eb;color:#fff}
+.btn-primary:hover:not(:disabled){background:#1d4ed8}
+.btn-secondary{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}
+.btn-secondary:hover:not(:disabled){background:#dbeafe}
+.btn-ghost{background:transparent;color:#374151;border-color:#e5e7eb}
+.btn-ghost:hover:not(:disabled){background:#f3f4f6}
+.btn-danger{background:#fee2e2;color:#b91c1c;border-color:#fecaca}
+.btn-danger:hover:not(:disabled){background:#fecaca}
+.full{width:100%}
+.card-list{display:flex;flex-direction:column;gap:12px}
+.card{background:#fff;border:1px solid #e5eaf2;border-radius:12px;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.card-title{font-weight:600;font-size:15px}
+.card-meta{font-size:12px;color:#6b7280;margin-top:6px}
+.card-actions{display:flex;gap:8px}
+.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600}
+.badge-ok{background:#dcfce7;color:#166534}
+.badge-fail{background:#fee2e2;color:#b91c1c}
+.badge-warn{background:#fef3c7;color:#92400e}
+.panel{background:#fff;border:1px solid #e5eaf2;border-radius:12px;padding:16px;margin-bottom:16px}
+.form-row{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.form-col{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+label{font-size:13px;color:#374151}
+input[type="text"],input[type="password"],select,textarea{border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;font-size:13px;font-family:inherit;background:#fff}
+input:focus,select:focus,textarea:focus{outline:2px solid #bfdbfe;border-color:#60a5fa}
+.radio{display:flex;align-items:center;gap:4px;cursor:pointer}
+.status-text{font-size:13px;color:#2563eb}
+.alert{padding:10px 12px;border-radius:9px;font-size:13px;margin-bottom:12px}
+.alert-info{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe}
+.alert-danger{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+.hidden{display:none!important}
+.slides-list{display:flex;flex-direction:column;gap:12px}
+.slide-card{background:#fff;border:1px solid #e5eaf2;border-radius:10px;padding:14px}
+.slide-title{font-weight:600;font-size:14px;margin-bottom:6px;color:#1d4ed8}
+.slide-text{font-size:13px;line-height:1.7;white-space:pre-wrap;color:#374151}
+.doc-section{background:#fff;border:1px solid #e5eaf2;border-radius:10px;padding:14px;margin-bottom:12px}
+.doc-section h3{margin:0 0 8px;font-size:15px;color:#1d4ed8}
+.doc-section ul{margin:0;padding-left:20px;line-height:1.8;font-size:13px}
+.source-line{font-size:12px;color:#2563eb;margin-top:8px}
+.answer-box{margin-top:10px;font-size:14px;line-height:1.7;white-space:pre-wrap}
+.modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:100}
+.modal{background:#fff;width:460px;max-width:92vw;border-radius:14px;padding:18px}
+.modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.modal-header h2{margin:0;font-size:18px}
+.modal-footer{display:flex;justify-content:flex-end;margin-top:12px}
+.toast-container{position:fixed;right:20px;top:20px;z-index:200;display:flex;flex-direction:column;gap:8px}
+.toast{background:#1f2937;color:#fff;padding:10px 14px;border-radius:8px;font-size:13px}
+.toast.error{background:#b91c1c}
+.toast.success{background:#166534}
+.empty{text-align:center;color:#6b7280;padding:36px 16px;font-size:13px;background:#fff;border:1px dashed #d1d5db;border-radius:12px}
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <div class="brand-name">小北学习助手</div>
+        <div class="brand-sub">课件变文档 · 基于课件答疑</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <button class="nav-item active" data-target="view-ppts">📘 PPT 课件</button>
+      <button class="nav-item" data-target="view-docs">📝 学习文档</button>
+      <button class="nav-item" data-target="view-ask">❓ 课件提问</button>
+      <button class="nav-item" data-target="view-doubts">📌 疑惑本</button>
+    </nav>
+    <div class="sidebar-footer">
+      <button id="btn-open-settings" class="btn btn-ghost full">⚙️ 设置</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <section id="view-ppts" class="view active">
+      <div class="view-header">
+        <div>
+          <h1>PPT 课件</h1>
+          <p class="sub">导入老师发的 .pptx，自动提取每页文字（单份最多 300 页，超过会提示拆分课件）；图片版会给出明确提示。</p>
+        </div>
+        <div class="actions">
+          <button id="btn-load-sample" class="btn btn-secondary">载入示例课件</button>
+          <button id="btn-import-ppt" class="btn btn-primary">导入 PPT</button>
+        </div>
+      </div>
+      <div id="ppt-list" class="card-list"></div>
+    </section>
+
+    <section id="view-ppt-detail" class="view">
+      <div class="view-header">
+        <div>
+          <button id="btn-back-ppts" class="btn btn-ghost">← 返回课件列表</button>
+          <h1 id="ppt-detail-title" style="margin-top:10px;">课件详情</h1>
+          <p id="ppt-detail-meta" class="sub"></p>
+        </div>
+        <div class="actions">
+          <button id="btn-detail-to-doc" class="btn btn-primary">为该课件生成学习文档</button>
+        </div>
+      </div>
+      <div id="ppt-detail-alert" class="alert alert-danger hidden"></div>
+      <div id="ppt-slides" class="slides-list"></div>
+    </section>
+
+    <section id="view-docs" class="view">
+      <div class="view-header">
+        <div>
+          <h1>AI 学习文档</h1>
+          <p class="sub">把课件整理成带来源页的结构化文档，方便跟不上时复习。</p>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="form-row">
+          <label>选择课件：</label>
+          <select id="doc-ppt-select"></select>
+          <button id="btn-generate-doc" class="btn btn-primary">生成学习文档</button>
+        </div>
+        <div id="doc-gen-status" class="status-text"></div>
+      </div>
+      <div id="doc-list" class="card-list" style="margin-top:16px;"></div>
+    </section>
+
+    <section id="view-doc-detail" class="view">
+      <div class="view-header">
+        <div>
+          <button id="btn-back-docs" class="btn btn-ghost">← 返回文档列表</button>
+          <h1 id="doc-detail-title" style="margin-top:10px;">文档详情</h1>
+          <p id="doc-detail-meta" class="sub"></p>
+        </div>
+        <div class="actions">
+          <button id="btn-copy-doc" class="btn btn-secondary">复制全文</button>
+        </div>
+      </div>
+      <div id="doc-detail-body" class="doc-body"></div>
+    </section>
+
+    <section id="view-ask" class="view">
+      <div class="view-header">
+        <div>
+          <h1>课件提问</h1>
+          <p class="sub">只基于课件内容独立提问；整份提问会自动检索与问题相关的页面，支持最多 300 页课件，未覆盖会明确提示。</p>
+        </div>
+      </div>
+      <div class="alert alert-info">规则说明：整份提问会自动检索与问题相关的页面（支持最多 300 页课件，受上下文长度限制择优送入）；也可以选择指定页码提问。回答只基于课件内容，不编造课外知识。</div>
+      <div class="panel">
+        <div class="form-row">
+          <label>选择课件：</label>
+          <select id="ask-ppt-select"></select>
+          <span id="ask-ppt-pages" class="sub"></span>
+        </div>
+        <div class="form-row">
+          <label>提问范围：</label>
+          <label class="radio"><input type="radio" name="ask-scope" value="all" checked> 整份课件（自动检索相关页，最多 300 页）</label>
+          <label class="radio"><input type="radio" name="ask-scope" value="pages"> 指定页码</label>
+          <input id="ask-pages-input" type="text" placeholder="如 2 或 1,3 或 2-4" disabled>
+        </div>
+        <div class="form-col">
+          <label>你的问题：</label>
+          <textarea id="ask-question" rows="3" placeholder="例如：第2页里列表和字典的区别是什么？"></textarea>
+        </div>
+        <div class="form-row">
+          <button id="btn-ask" class="btn btn-primary">提问</button>
+          <span id="ask-status" class="status-text"></span>
+        </div>
+      </div>
+      <div id="ask-result" class="panel hidden" style="margin-top:16px;">
+        <div id="ask-coverage-badge" class="badge"></div>
+        <div id="ask-answer" class="answer-box"></div>
+        <div id="ask-source-pages" class="source-line"></div>
+        <div id="ask-scope-desc" class="sub"></div>
+        <div class="actions" style="margin-top:12px;">
+          <button id="btn-save-doubt" class="btn btn-secondary">存进疑惑本</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-doubts" class="view">
+      <div class="view-header">
+        <div>
+          <h1>疑惑本</h1>
+          <p class="sub">把没弄懂的问题存下来，按未解决 / 已解决跟踪。</p>
+        </div>
+        <div class="actions" id="doubt-filters">
+          <button class="btn btn-ghost active" data-status="">全部</button>
+          <button class="btn btn-ghost" data-status="unresolved">未解决</button>
+          <button class="btn btn-ghost" data-status="resolved">已解决</button>
+        </div>
+      </div>
+      <div id="doubt-list" class="card-list"></div>
+    </section>
+  </main>
+</div>
+
+<div id="modal-settings" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>设置</h2>
+      <button id="btn-close-settings" class="btn btn-ghost">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-col">
+        <label>DeepSeek API Key：</label>
+        <input id="cfg-api-key" type="password" placeholder="sk-...">
+      </div>
+      <div class="form-col">
+        <label>Base URL：</label>
+        <input id="cfg-base-url" type="text" placeholder="https://api.deepseek.com">
+      </div>
+      <div class="form-col">
+        <label>模型名称：</label>
+        <input id="cfg-model" type="text" placeholder="deepseek-chat">
+      </div>
+      <p class="sub">API Key 仅保存在本机 config.json 中，不会上传到其他地方。</p>
+    </div>
+    <div class="modal-footer">
+      <button id="btn-save-settings" class="btn btn-primary">保存设置</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container" class="toast-container"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (m) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+const state = {
+  ppts: [],
+  docs: [],
+  currentPpt: null,
+  currentDoc: null,
+  currentAsk: null,
+  doubtFilter: ''
+};
+
+let bound = false;
+let booted = false;
+
+function toast(msg, type) {
+  const box = $('#toast-container');
+  if (!box) { alert(msg); return; }
+  const d = document.createElement('div');
+  d.className = 'toast' + (type ? ' ' + type : '');
+  d.textContent = msg;
+  box.appendChild(d);
+  setTimeout(() => d.remove(), 3000);
+}
+
+async function call(fn, ...args) {
+  const api = window.pywebview && window.pywebview.api;
+  if (!api) {
+    return { ok: false, message: '接口尚未就绪，请稍等' };
+  }
+  try {
+    return await api[fn](...args);
+  } catch (e) {
+    return { ok: false, message: String(e) };
+  }
+}
+
+function showView(id) {
+  $$('.view').forEach(v => v.classList.remove('active'));
+  const target = document.getElementById(id);
+  if (target) target.classList.add('active');
+  $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.target === id));
+}
+
+function fillSelects() {
+  const opts = '<option value="">-- 请选择课件 --</option>' + state.ppts.map(p => `<option value="${p.id}">${esc(p.title)}（${p.slide_count}页）</option>`).join('');
+  const docSel = $('#doc-ppt-select');
+  const askSel = $('#ask-ppt-select');
+  if (!docSel || !askSel) return;
+  const dv = docSel.value;
+  const av = askSel.value;
+  docSel.innerHTML = opts;
+  askSel.innerHTML = opts;
+  if (dv) docSel.value = dv;
+  if (av) askSel.value = av;
+  updateAskHint();
+}
+
+function updateAskHint() {
+  const sel = $('#ask-ppt-select');
+  if (!sel) return;
+  const p = state.ppts.find(x => x.id === Number(sel.value || 0));
+  const el = $('#ask-ppt-pages');
+  if (el) el.textContent = p ? `当前课件共 ${p.slide_count} 页` : '';
+}
+
+async function loadPpts() {
+  const r = await call('list_ppts');
+  if (!r || !r.ok) {
+    if (r && r.message) toast(r.message, 'error');
+    return;
+  }
+  state.ppts = r.items || [];
+  const list = $('#ppt-list');
+  if (!list) return;
+  if (!state.ppts.length) {
+    list.innerHTML = '<div class="empty">还没有导入课件。点击右上角“导入 PPT”或“载入示例课件”。</div>';
+  } else {
+    list.innerHTML = state.ppts.map(p => {
+      const failed = p.parse_status === 'failed';
+      return `<div class="card">
+        <div>
+          <div class="card-title">${esc(p.title)}</div>
+          <div class="card-meta">共 ${p.slide_count} 页 · ${esc(p.created_at)}</div>
+          <div style="margin-top:8px;">${failed ? '<span class="badge badge-fail">未提取到文字，可能为图片版PPT</span>' : '<span class="badge badge-ok">解析成功</span>'}</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn btn-secondary" onclick="openPptDetail(${p.id})">查看详情</button>
+          <button class="btn btn-danger" onclick="deletePpt(${p.id})">删除</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  fillSelects();
+}
+
+async function openPptDetail(id) {
+  const r = await call('get_ppt', id);
+  if (!r || !r.ok) { toast(r && r.message ? r.message : '打开失败', 'error'); return; }
+  const p = r.item;
+  state.currentPpt = p;
+  $('#ppt-detail-title').textContent = p.title;
+  $('#ppt-detail-meta').textContent = `共 ${p.slide_count} 页 · ${p.created_at}`;
+  const alertEl = $('#ppt-detail-alert');
+  const slidesEl = $('#ppt-slides');
+  if (p.parse_status === 'failed') {
+    alertEl.textContent = '未提取到文字：这份课件可能是图片版PPT，当前版本不支持 OCR。';
+    alertEl.classList.remove('hidden');
+  } else {
+    alertEl.classList.add('hidden');
+  }
+  if (!p.slides || !p.slides.length) {
+    slidesEl.innerHTML = '<div class="empty">没有可显示的文字内容。</div>';
+  } else {
+    slidesEl.innerHTML = p.slides.map(s => `<div class="slide-card"><div class="slide-title">第 ${s.page} 页</div><div class="slide-text">${esc(s.text || '（本页无文字）')}</div></div>`).join('');
+  }
+  showView('view-ppt-detail');
+}
+
+async function deletePpt(id) {
+  if (!confirm('确定删除这份课件吗？关联的学习文档和疑惑也会一并删除。')) return;
+  const r = await call('delete_ppt', id);
+  if (r && r.ok) {
+    toast('已删除', 'success');
+    loadPpts();
+    loadDocs();
+    loadDoubts(state.doubtFilter);
+  } else {
+    toast(r && r.message ? r.message : '删除失败', 'error');
+  }
+}
+
+async function loadDocs() {
+  const r = await call('list_docs');
+  if (!r || !r.ok) return;
+  state.docs = r.items || [];
+  const list = $('#doc-list');
+  if (!list) return;
+  if (!state.docs.length) {
+    list.innerHTML = '<div class="empty">还没有学习文档。选择课件后点击“生成学习文档”。</div>';
+  } else {
+    list.innerHTML = state.docs.map(d => `<div class="card">
+      <div>
+        <div class="card-title">${esc(d.title)}</div>
+        <div class="card-meta">关联课件：${esc(d.ppt_title || '未知')} · ${esc(d.created_at)}</div>
+      </div>
+      <div class="card-actions">
+        <button class="btn btn-secondary" onclick="openDocDetail(${d.id})">查看详情</button>
+        <button class="btn btn-danger" onclick="deleteDoc(${d.id})">删除</button>
+      </div>
+    </div>`).join('');
+  }
+}
+
+async function openDocDetail(id) {
+  const r = await call('get_doc', id);
+  if (!r || !r.ok) { toast(r && r.message ? r.message : '打开失败', 'error'); return; }
+  const d = r.item;
+  state.currentDoc = d;
+  $('#doc-detail-title').textContent = d.title;
+  $('#doc-detail-meta').textContent = `关联课件：${d.ppt_title || '未知'} · ${d.created_at}`;
+  const c = d.content || {};
+  let html = '';
+  if (c.summary) html += `<div class="doc-section"><h3>课程概述</h3><div class="slide-text">${esc(c.summary)}</div></div>`;
+  (c.sections || []).forEach(sec => {
+    const pages = (sec.source_pages || []).join('、');
+    html += `<div class="doc-section"><h3>${esc(sec.heading || '章节')}</h3><ul>${(sec.points || []).map(pt => `<li>${esc(pt)}</li>`).join('')}</ul>${pages ? `<div class="source-line">来源页：第 ${esc(pages)} 页</div>` : ''}</div>`;
+  });
+  if ((c.review_questions || []).length) {
+    html += `<div class="doc-section"><h3>复习思考</h3><ul>${c.review_questions.map(q => `<li>${esc(q)}</li>`).join('')}</ul></div>`;
+  }
+  $('#doc-detail-body').innerHTML = html || '<div class="empty">文档内容为空。</div>';
+  showView('view-doc-detail');
+}
+
+async function deleteDoc(id) {
+  if (!confirm('确定删除这份学习文档吗？')) return;
+  const r = await call('delete_doc', id);
+  if (r && r.ok) { toast('已删除', 'success'); loadDocs(); }
+  else toast(r && r.message ? r.message : '删除失败', 'error');
+}
+
+function buildDocText(d) {
+  const c = d.content || {};
+  let lines = [d.title || '学习文档', ''];
+  if (c.summary) lines.push('课程概述：', c.summary, '');
+  (c.sections || []).forEach(sec => {
+    lines.push('【' + (sec.heading || '章节') + '】');
+    (sec.points || []).forEach(pt => lines.push('- ' + pt));
+    if ((sec.source_pages || []).length) lines.push('来源页：第 ' + sec.source_pages.join('、') + ' 页');
+    lines.push('');
+  });
+  if ((c.review_questions || []).length) {
+    lines.push('复习思考：');
+    c.review_questions.forEach(q => lines.push('- ' + q));
+  }
+  return lines.join('\n');
+}
+
+async function copyDoc() {
+  if (!state.currentDoc) return;
+  const r = await call('copy_text', buildDocText(state.currentDoc));
+  toast(r && r.message ? r.message : '已复制', r && r.ok ? 'success' : 'error');
+}
+
+async function generateDoc() {
+  const sel = $('#doc-ppt-select');
+  const id = sel && sel.value;
+  if (!id) { toast('请先选择一份课件', 'error'); return; }
+  const btn = $('#btn-generate-doc');
+  const status = $('#doc-gen-status');
+  if (btn) btn.disabled = true;
+  if (status) status.textContent = 'AI 正在生成学习文档，请稍候...';
+  const r = await call('generate_doc', Number(id));
+  if (btn) btn.disabled = false;
+  if (status) status.textContent = '';
+  if (!r || !r.ok) { toast(r && r.message ? r.message : '生成失败', 'error'); return; }
+  toast('学习文档生成成功', 'success');
+  await loadDocs();
+  openDocDetail(r.doc_id);
+}
+
+async function loadDoubts(filter) {
+  const f = filter !== undefined ? filter : state.doubtFilter;
+  const r = await call('list_doubts', f || null);
+  if (!r || !r.ok) return;
+  const items = r.items || [];
+  const list = $('#doubt-list');
+  if (!list) return;
+  if (!items.length) {
+    list.innerHTML = '<div class="empty">疑惑本还是空的。可以在“课件提问”里把没弄懂的问题存进来。</div>';
+    return;
+  }
+  list.innerHTML = items.map(q => {
+    const resolved = q.status === 'resolved';
+    return `<div class="card" style="align-items:flex-start;">
+      <div style="flex:1;">
+        <div class="card-title">${esc(q.question)}</div>
+        <div class="card-meta">关联课件：${esc(q.ppt_title || '未知')} · 范围：${esc(q.page_scope || '整份')} · ${esc(q.created_at)}</div>
+        <div class="answer-box" style="font-size:13px;">${esc(q.answer || '（暂无回答）')}</div>
+        ${q.source_pages ? `<div class="source-line">来源页：${esc(q.source_pages)}</div>` : ''}
+        <div style="margin-top:8px;"><span class="badge ${resolved ? 'badge-ok' : 'badge-warn'}">${resolved ? '已解决' : '未解决'}</span></div>
+      </div>
+      <div class="card-actions">
+        <button class="btn btn-secondary" onclick="toggleDoubt(${q.id})">${resolved ? '恢复未解决' : '标记已解决'}</button>
+        <button class="btn btn-danger" onclick="deleteDoubt(${q.id})">删除</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function toggleDoubt(id) {
+  const r = await call('toggle_doubt', id);
+  if (r && r.ok) { toast(r.message || '完成', 'success'); loadDoubts(state.doubtFilter); }
+  else toast(r && r.message ? r.message : '操作失败', 'error');
+}
+
+async function deleteDoubt(id) {
+  if (!confirm('确定删除这条疑惑吗？')) return;
+  const r = await call('delete_doubt', id);
+  if (r && r.ok) { toast('已删除', 'success'); loadDoubts(state.doubtFilter); }
+  else toast(r && r.message ? r.message : '删除失败', 'error');
+}
+
+async function askQuestion() {
+  const sel = $('#ask-ppt-select');
+  const id = sel && sel.value;
+  const qEl = $('#ask-question');
+  const question = qEl && qEl.value.trim();
+  if (!id) { toast('请先选择一份课件', 'error'); return; }
+  if (!question) { toast('请输入你想问的问题', 'error'); return; }
+  const scopeType = document.querySelector('input[name="ask-scope"]:checked').value;
+  let pageScope = 'all';
+  if (scopeType === 'pages') {
+    pageScope = $('#ask-pages-input').value.trim();
+    if (!pageScope) { toast('请输入指定页码，例如 2 或 1,3 或 2-4', 'error'); return; }
+  }
+  const btn = $('#btn-ask');
+  const status = $('#ask-status');
+  if (btn) btn.disabled = true;
+  if (status) status.textContent = 'AI 正在基于课件内容作答...';
+  const r = await call('ask_question', Number(id), pageScope, question);
+  if (btn) btn.disabled = false;
+  if (status) status.textContent = '';
+  if (!r || !r.ok) { toast(r && r.message ? r.message : '提问失败', 'error'); return; }
+  state.currentAsk = {
+    ppt_id: Number(id),
+    page_scope: pageScope,
+    question,
+    answer: r.answer,
+    covered: r.covered,
+    source_pages: r.source_pages
+  };
+  const box = $('#ask-result');
+  if (box) box.classList.remove('hidden');
+  const badge = $('#ask-coverage-badge');
+  if (badge) {
+    badge.className = 'badge ' + (r.covered ? 'badge-ok' : 'badge-warn');
+    badge.textContent = r.covered ? '课件已覆盖' : '课件未覆盖';
+  }
+  $('#ask-answer').textContent = r.answer || '';
+  $('#ask-source-pages').textContent = (r.covered && r.source_pages && r.source_pages.length)
+    ? ('来源页：第 ' + r.source_pages.join('、') + ' 页')
+    : '未覆盖提示：当前课件所选页面未找到直接相关内容。';
+  $('#ask-scope-desc').textContent = r.scope_desc || '';
+}
+
+async function saveDoubt() {
+  if (!state.currentAsk) return;
+  const a = state.currentAsk;
+  const r = await call('save_doubt', a.ppt_id, a.page_scope, a.question, a.answer, (a.source_pages || []).join('、'));
+  if (r && r.ok) toast(r.message || '已存入疑惑本', 'success');
+  else toast(r && r.message ? r.message : '保存失败', 'error');
+}
+
+async function openSettings() {
+  const modal = $('#modal-settings');
+  if (modal) modal.classList.remove('hidden');
+  const c = await call('get_config');
+  if (c && c.api_key !== undefined) {
+    $('#cfg-api-key').value = c.api_key || '';
+    $('#cfg-base-url').value = c.base_url || 'https://api.deepseek.com';
+    $('#cfg-model').value = c.model || 'deepseek-chat';
+  }
+}
+
+function closeSettings() {
+  const modal = $('#modal-settings');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function saveSettings() {
+  const cfg = {
+    api_key: $('#cfg-api-key').value.trim(),
+    base_url: $('#cfg-base-url').value.trim() || 'https://api.deepseek.com',
+    model: $('#cfg-model').value.trim() || 'deepseek-chat'
+  };
+  const r = await call('save_config', cfg);
+  if (r && r.ok) {
+    toast('设置已保存', 'success');
+    closeSettings();
+  } else {
+    toast(r && r.message ? r.message : '保存失败', 'error');
+  }
+}
+
+async function importPpt() {
+  const r = await call('import_ppt_dialog');
+  if (!r) return;
+  if (r.cancelled) return;
+  if (r.ok) {
+    toast(r.message || '导入成功', r.status === 'failed' ? 'error' : 'success');
+    loadPpts();
+  } else {
+    toast(r.message || '导入失败', 'error');
+  }
+}
+
+async function loadSample() {
+  const r = await call('load_sample_ppt');
+  if (r && r.ok) { toast(r.message || '已载入示例课件', 'success'); loadPpts(); }
+  else toast(r && r.message ? r.message : '载入失败', 'error');
+}
+
+function detailToDoc() {
+  if (!state.currentPpt) return;
+  showView('view-docs');
+  loadPpts().then(() => {
+    const sel = $('#doc-ppt-select');
+    if (sel) sel.value = String(state.currentPpt.id);
+    loadDocs();
+  });
+}
+
+function bind() {
+  if (bound) return;
+  bound = true;
+
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+
+  $$('.nav-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.target;
+      showView(target);
+      if (target === 'view-ppts') loadPpts();
+      if (target === 'view-docs') loadPpts().then(loadDocs);
+      if (target === 'view-ask') loadPpts();
+      if (target === 'view-doubts') loadDoubts(state.doubtFilter);
+    });
+  });
+
+  const openBtn = $('#btn-open-settings');
+  if (openBtn) openBtn.addEventListener('click', openSettings);
+  const closeBtn = $('#btn-close-settings');
+  if (closeBtn) closeBtn.addEventListener('click', closeSettings);
+  const saveBtn = $('#btn-save-settings');
+  if (saveBtn) saveBtn.addEventListener('click', saveSettings);
+
+  const sampleBtn = $('#btn-load-sample');
+  if (sampleBtn) sampleBtn.addEventListener('click', loadSample);
+  const importBtn = $('#btn-import-ppt');
+  if (importBtn) importBtn.addEventListener('click', importPpt);
+  const backPpts = $('#btn-back-ppts');
+  if (backPpts) backPpts.addEventListener('click', () => showView('view-ppts'));
+  const toDoc = $('#btn-detail-to-doc');
+  if (toDoc) toDoc.addEventListener('click', detailToDoc);
+
+  const genBtn = $('#btn-generate-doc');
+  if (genBtn) genBtn.addEventListener('click', generateDoc);
+  const backDocs = $('#btn-back-docs');
+  if (backDocs) backDocs.addEventListener('click', () => { showView('view-docs'); loadDocs(); });
+  const copyBtn = $('#btn-copy-doc');
+  if (copyBtn) copyBtn.addEventListener('click', copyDoc);
+
+  const askSel = $('#ask-ppt-select');
+  if (askSel) askSel.addEventListener('change', updateAskHint);
+  $$('input[name="ask-scope"]').forEach(r => {
+    r.addEventListener('change', () => {
+      const isPages = document.querySelector('input[name="ask-scope"]:checked').value === 'pages';
+      const input = $('#ask-pages-input');
+      if (input) input.disabled = !isPages;
+    });
+  });
+  const askBtn = $('#btn-ask');
+  if (askBtn) askBtn.addEventListener('click', askQuestion);
+  const saveDoubtBtn = $('#btn-save-doubt');
+  if (saveDoubtBtn) saveDoubtBtn.addEventListener('click', saveDoubt);
+
+  $$('#doubt-filters button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $$('#doubt-filters button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.doubtFilter = btn.dataset.status || '';
+      loadDoubts(state.doubtFilter);
+    });
+  });
+}
+
+function waitApi() {
+  if (window.pywebview && window.pywebview.api) {
+    if (!booted) {
+      booted = true;
+      loadPpts().then(loadDocs);
+    }
+    return;
+  }
+  setTimeout(waitApi, 200);
+}
+
+function start() {
+  bind();
+  waitApi();
+}
+
+window.openPptDetail = openPptDetail;
+window.deletePpt = deletePpt;
+window.openDocDetail = openDocDetail;
+window.deleteDoc = deleteDoc;
+window.toggleDoubt = toggleDoubt;
+window.deleteDoubt = deleteDoubt;
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', start);
+} else {
+  start();
+}
+</script>
+</body>
+</html>
+<!-- END OF FILE -->
