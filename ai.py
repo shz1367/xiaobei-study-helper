@@ -88,7 +88,7 @@ def generate_study_doc(ppt, cfg):
         last = "AI 返回格式异常，请重试"
     return {"ok": False, "message": last or "生成失败"}
 
-# ===== 整份课件提问：本地关键词检索（覆盖 1~300 页） =====
+# ===== 课件提问：中英文概念/术语原文定位 + 全册检索（覆盖 1~300 页） =====
 MAX_PAGES = 300
 MAX_CONTEXT_CHARS = 12000     # 单次送入模型的课件正文总字数上限
 MAX_PAGE_CHARS = 1600         # 单页正文截断上限，避免个别超长页独占预算
@@ -96,61 +96,180 @@ MAX_SELECTED_PAGES = 30       # 单次最多送入模型的页数（宽泛问题
 SUPPLEMENT_LIMIT = 12         # 窄问题相关页少时，最多补充到 12 页，避免稀释重点
 MIN_SELECTED_PAGES = 5        # 相关页不足时的补充目标页数
 MIN_SELECTED_CHARS = 1800     # 相关页不足时的补充目标字数
+MAX_EVIDENCE_ITEMS = 8        # 回答开头最多列出的原文出处条数
+MAX_EVIDENCE_QUOTE = 180      # 单条原文摘录最大字数
 
-_CN_SPLIT_WORDS = [
-    "是什么", "为什么", "怎么样", "有哪些", "哪一个", "哪几个", "分别", "之间",
-    "告诉我", "帮我", "请问", "一下", "什么", "怎么", "如何", "哪些", "哪个", "是否",
-    "有没有", "是不是", "可以", "能否", "需要", "想要", "知道", "介绍", "说明", "讲讲",
-    "关于", "有关", "以及", "并且", "但是", "因为", "所以", "如果", "就是", "还是",
-    "或者", "我们", "你们", "他们", "这个", "那个", "这些", "那些", "总结", "概括",
-    "梳理", "大纲", "目录", "整体", "整份", "全部", "所有", "主要", "具体", "内容",
-    "部分", "课件", "重点", "复习", "概览", "综述", "框架", "多少", "的", "了", "和",
-    "与", "及", "或", "在", "是", "有", "为", "对", "中", "上", "下", "里", "这",
-    "那", "个", "些", "请", "问", "吗", "呢", "吧", "啊", "第", "页"
+_NORM_MAP = str.maketrans({
+    "’": "'", "‘": "'", "“": '"', "”": '"',
+    "¹": "1", "²": "2", "³": "3", "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4",
+    "×": "x", "·": ".", "－": "-", "—": "-", "–": "-", "　": " ", "\t": " "
+})
+
+def _normalize_text(s):
+    """统一大小写、引号、上下标和空白，便于中英文与公式匹配。"""
+    return re.sub(r"\s+", " ", str(s or "").translate(_NORM_MAP)).strip().lower()
+
+# 中文提问措辞：只剥离两端的问题框架，不破坏「光合作用」「和平」这类概念本身
+_CN_FRAME_PREFIX = [
+    "请问", "告诉我", "帮我一下", "帮我", "这份课件", "这份", "这页", "整份", "全部",
+    "什么叫", "什么是", "总结", "概括", "梳理", "介绍", "说明", "讲讲", "关于", "有关", "一下"
 ]
-_CN_SPLIT_RE = re.compile("|".join(re.escape(w) for w in sorted(_CN_SPLIT_WORDS, key=len, reverse=True)))
+_CN_FRAME_SUFFIX = [
+    "是什么意思", "的定义是什么", "的含义是什么", "的解释是什么", "的作用是什么",
+    "的区别是什么", "怎么理解", "怎么解释", "如何理解", "如何解释", "讲了什么",
+    "表示什么", "代表什么", "是什么", "有哪些", "有什么", "怎么样", "为什么",
+    "的意思", "的含义", "的定义", "的解释", "的翻译", "的用法", "的作用", "的区别",
+    "中文意思", "英文意思", "课件", "的", "吗", "呢", "吧", "啊"
+]
+_CN_FRAME_WHOLE = {
+    "请", "问", "一下", "总结", "概括", "梳理", "介绍", "说明", "讲讲", "关于", "有关",
+    "含义", "定义", "解释", "翻译", "意思", "区别", "作用", "用法", "例句", "课件",
+    "整份", "全部", "所有", "主要", "具体", "重点", "内容", "部分", "是什么", "什么叫",
+    "什么是", "有哪些", "有什么", "为什么", "怎么样", "是什么意思", "表示什么", "代表什么"
+}
+_CN_SPLIT_RE = re.compile(r"(?<=[\u4e00-\u9fff]{2})(?:和|与|或|以及|、)(?=[\u4e00-\u9fff]{2})")
+_EN_FRAME_LEAD = {
+    "what", "which", "how", "why", "when", "where", "who", "does", "do", "is", "are",
+    "was", "were", "can", "could", "would", "should", "please", "tell", "me", "explain",
+    "define", "translate", "the", "a", "an", "this", "that", "word", "phrase", "sentence",
+    "term", "meaning", "mean", "means", "of", "in", "for", "about", "to", "with", "say"
+}
+_EN_FRAME_TAIL = {
+    "mean", "means", "meaning", "explain", "definition", "translate", "translation",
+    "please", "ppt", "slide", "slides", "page", "pages", "in", "of", "the", "a", "an"
+}
 _EN_STOP_WORDS = {
     "a", "an", "the", "of", "to", "in", "on", "at", "for", "and", "or", "is", "are",
     "was", "were", "be", "been", "do", "does", "did", "what", "which", "who", "whom",
     "how", "why", "when", "where", "can", "could", "would", "should", "about", "with",
     "from", "by", "it", "its", "this", "that", "these", "those", "please", "tell", "me",
     "summarize", "summary", "overview", "main", "all", "whole", "ppt", "slide", "slides",
-    "page", "pages", "mean", "meaning"
+    "page", "pages", "mean", "meaning", "word", "phrase", "sentence", "term", "explain",
+    "define", "translate", "translation", "say", "tell"
 }
 _BROAD_RE = re.compile(
     r"总结|概括|梳理|大纲|目录|整体|整份|全部内容|主要内容|讲了什么|讲什么|概览|综述|框架|重点|复习|overview|summary|summarize",
     re.I
 )
+_QUOTE_RE = re.compile(r"[「『“‘\"]([^」』”’\"]{2,120})[」』”’\"]")
+_EN_RUN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_'’+\-./=²³×·\s]{0,120}")
+_FORMULA_RE = re.compile(
+    r"(?<![A-Za-z0-9\u4e00-\u9fff])([A-Za-z0-9²³₂₃+\-*/=^×÷<>≤≥≈±%°℃√()\[\]]{2,24})(?![A-Za-z0-9\u4e00-\u9fff])"
+)
 
-def _extract_keywords(question):
-    """从问题中提取中文词/字组、英文词、数字与显式页码引用。"""
-    q = (question or "").lower()
+def _trim_cn_frame(s):
+    """只从两端剥离提问措辞，保留概念本身。"""
+    s = str(s or "").strip()
+    changed = True
+    while changed and s:
+        changed = False
+        if s in _CN_FRAME_WHOLE:
+            return ""
+        for w in _CN_FRAME_PREFIX:
+            if s.startswith(w):
+                s = s[len(w):].strip()
+                changed = True
+                break
+        if s in _CN_FRAME_WHOLE:
+            return ""
+        for w in _CN_FRAME_SUFFIX:
+            if s.endswith(w):
+                s = s[:-len(w)].strip()
+                changed = True
+                break
+    return "" if s in _CN_FRAME_WHOLE else s
+
+def _clean_en_phrase(run):
+    words = _normalize_text(run).split()
+    while words and words[0] in _EN_FRAME_LEAD:
+        words.pop(0)
+    while words and words[-1] in _EN_FRAME_TAIL and len(words) > 2:
+        words.pop()
+    return " ".join(words).strip(" .,;:!?")
+
+def _analyze_question(question):
+    """提取提问对象（targets）、检索关键词（keywords）、显式页码与是否宽泛问题。"""
+    q = str(question or "")
     page_refs = []
     for m in re.finditer(r"第\s*(\d{1,3})\s*页", q):
         n = int(m.group(1))
         if 1 <= n <= MAX_PAGES and n not in page_refs:
             page_refs.append(n)
-    terms = {}
-    def add(term, weight):
-        term = term.strip()
-        if term:
-            terms[term] = max(terms.get(term, 0.0), weight)
-    for m in re.finditer(r"[a-z][a-z0-9_+#.-]*|\d+(?:\.\d+)?", q):
-        t = m.group().strip(".-_+#")
-        if t and t not in _EN_STOP_WORDS:
-            add(t, 2.0 if len(t) >= 2 else 1.0)
-    for chunk in re.findall(r"[\u4e00-\u9fff]+", q):
-        for part in _CN_SPLIT_RE.split(chunk):
-            part = part.strip()
-            if len(part) < 2:
+    q = re.sub(r"第\s*\d{1,3}\s*页", " ", q)
+    is_broad = bool(_BROAD_RE.search(q))
+
+    targets = {}      # term -> {"term":..., "kind":..., "weight":...}
+    keywords = {}     # term -> weight
+    def add_target(term, kind, weight):
+        t = _normalize_text(term).strip(" .,;:!?，。；：！？、")
+        if not t or len(t) < 2:
+            return
+        old = targets.get(t)
+        if not old or old["weight"] < weight:
+            targets[t] = {"term": t, "kind": kind, "weight": weight}
+        keywords[t] = max(keywords.get(t, 0.0), weight)
+    def add_keyword(term, weight):
+        t = _normalize_text(term).strip(" .,;:!?，。；：！？、")
+        if t and len(t) >= 2:
+            keywords[t] = max(keywords.get(t, 0.0), weight)
+
+    # 1) 引号内的原句/原词优先当作精确提问对象
+    for quoted in _QUOTE_RE.findall(q):
+        add_target(quoted, "quoted", 4.0)
+    q_no_quote = _QUOTE_RE.sub(" ", q)
+
+    # 2) 英文单词/短语/句子（大小写不敏感，保留短语内部虚词）
+    for m in _EN_RUN_RE.finditer(q_no_quote):
+        phrase = _clean_en_phrase(m.group())
+        if len(phrase) >= 2 and phrase not in _EN_FRAME_LEAD and phrase not in _EN_FRAME_TAIL:
+            kind = "sentence" if len(phrase.split()) >= 4 else "english"
+            add_target(phrase, kind, 3.5)
+            for w in phrase.split():
+                if w not in _EN_STOP_WORDS and len(w) >= 2:
+                    add_keyword(w, 1.2)
+
+    # 3) 中文术语/概念/句子（先剔除英文段，再按标点切段并剥离两端提问措辞）
+    q_for_cn = _EN_RUN_RE.sub(" ", q_no_quote)
+    for seg in re.split(r"[，。！？；、,.!?;:\s\"'「」『』“”‘’()（）\[\]]+", q_for_cn):
+        for piece in _CN_SPLIT_RE.split(seg):
+            if not re.search(r"[\u4e00-\u9fff]", piece):
                 continue
-            if len(part) <= 8:
-                add(part, 2.5)
-            if len(part) >= 4:
-                for n in (2, 3):
-                    for i in range(len(part) - n + 1):
-                        add(part[i:i + n], 1.0 if n == 2 else 1.4)
-    return page_refs, sorted(terms.items(), key=lambda x: -x[1])
+            term = _trim_cn_frame(piece)
+            if len(term) >= 2:
+                add_target(term, "chinese", 3.0)
+                if len(term) >= 4:
+                    for n in (2, 3):
+                        for i in range(len(term) - n + 1):
+                            add_keyword(term[i:i + n], 1.0)
+
+    # 4) 缩写、符号与公式名称（ATP、DNA、E=mc²、H₂O、C++、O(n²) 等）
+    for m in _FORMULA_RE.finditer(q_no_quote):
+        token = _normalize_text(m.group(1)).strip(" .,;:!?")
+        if len(token) < 2:
+            continue
+        has_symbol = bool(re.search(r"[=+\-*/^×÷<>≤≥≈±%°℃√()\[\]]", token))
+        has_digit = bool(re.search(r"\d", token))
+        all_caps_abbr = bool(re.fullmatch(r"[a-z]{2,6}", token)) and m.group(1).isupper()
+        if (has_symbol or has_digit or all_caps_abbr) and token not in _EN_FRAME_LEAD and token not in _EN_FRAME_TAIL:
+            add_target(token, "formula", 3.5)
+
+    target_list = sorted(targets.values(), key=lambda t: (-t["weight"], t["term"]))
+    return {
+        "targets": target_list,
+        "keywords": sorted(keywords.items(), key=lambda x: -x[1]),
+        "page_refs": page_refs,
+        "broad": is_broad
+    }
+
+def _term_regex(term):
+    """英文按词边界匹配，中文按子串匹配；短语内空白可变，大小写不敏感。"""
+    t = _normalize_text(term)
+    if not t:
+        return None
+    body = r"\s+".join(re.escape(p) for p in re.split(r"\s+", t))
+    prefix = r"(?<![A-Za-z0-9_])" if re.match(r"[a-z0-9]", t) else ""
+    suffix = r"(?![A-Za-z0-9_])" if re.search(r"[a-z0-9]$", t) else ""
+    return re.compile(prefix + body + suffix)
 
 def _page_text(slide):
     text = str(slide.get("text") or "").strip()
@@ -158,28 +277,75 @@ def _page_text(slide):
         text = text[:MAX_PAGE_CHARS] + "…（本页内容过长，已截断）"
     return text
 
-def _score_pages(slides, keywords, page_refs):
+def _score_pages(slides, keywords, page_refs, targets):
+    """用中英文词边界/子串规则给全部页面打分。"""
+    target_terms = {t["term"]: t["weight"] for t in targets}
+    compiled = {}
+    for term, weight in keywords:
+        rx = _term_regex(term)
+        if rx:
+            compiled[term] = (rx, weight)
     scores = {}
     for s in slides:
         p = int(s.get("page") or 0)
-        text = _page_text(s).lower()
-        if not text:
+        raw = _page_text(s)
+        norm = _normalize_text(raw)
+        if not norm:
             scores[p] = 0.0
             continue
-        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-        head = " ".join(lines[:2]).lower()
+        head = " ".join(_normalize_text(ln) for ln in raw.splitlines()[:2] if ln.strip())
         score = 0.0
-        for term, weight in keywords:
-            c = text.count(term)
+        for term, (rx, weight) in compiled.items():
+            c = len(rx.findall(norm))
             if not c:
                 continue
-            score += weight * min(c, 3)
-            if term in head:
-                score += weight * 1.5
+            w = weight * (2.0 if term in target_terms else 1.0)
+            score += w * min(c, 3)
+            if rx.search(head):
+                score += w * 1.5
         if p in page_refs:
             score += 25.0
         scores[p] = round(score, 2)
     return scores
+
+def find_original_evidence(slides, targets, max_occurrences=MAX_EVIDENCE_ITEMS):
+    """在本地页面中定位提问对象的原文出处：[{page, term, quote}]。"""
+    if not targets:
+        return []
+    checks = [(t["term"], _term_regex(t["term"])) for t in targets]
+    checks = [(term, rx) for term, rx in checks if rx]
+    evidence, seen = [], set()
+    for s in sorted(slides, key=lambda x: int(x.get("page") or 0)):
+        page = int(s.get("page") or 0)
+        raw = str(s.get("text") or "")
+        norm = _normalize_text(raw)
+        if not norm:
+            continue
+        lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+        for term, rx in checks:
+            if not rx.search(norm):
+                continue
+            quote = ""
+            for ln in lines:
+                if rx.search(_normalize_text(ln)):
+                    quote = ln if len(ln) <= MAX_EVIDENCE_QUOTE else ln[:MAX_EVIDENCE_QUOTE] + "…"
+                    break
+            if not quote:
+                continue
+            key = (page, term, quote)
+            if key in seen:
+                continue
+            seen.add(key)
+            evidence.append({"page": page, "term": term, "quote": quote})
+            if len(evidence) >= max_occurrences:
+                return evidence
+    return evidence
+
+def _format_evidence_block(evidence):
+    lines = ["【课件原文出处】"]
+    for e in evidence:
+        lines.append(f"- 第 {e['page']} 页：「{e['term']}」原文：{e['quote']}")
+    return "\n".join(lines)
 
 def _outline_pages(slides, max_headings=5):
     """标题/大纲/首尾代表页，适合宽泛问题；标题页在全册均匀取样，避免集中在前段。"""
@@ -216,18 +382,20 @@ def _fmt_pages(pages):
     return "、".join(parts)
 
 def select_pages_for_question(slides, question):
-    """整份课件提问的选页：关键词命中优先，预算内补相邻页/代表页。"""
+    """整份课件提问的选页：原文命中页与关键词命中页优先，预算内补相邻页/代表页。"""
     slides = sorted((s for s in slides if isinstance(s, dict)), key=lambda s: int(s.get("page") or 0))
     slides = [s for s in slides if 1 <= int(s.get("page") or 0) <= MAX_PAGES]
     by_page = {int(s["page"]): s for s in slides}
     total = len(slides)
-    page_refs, keywords = _extract_keywords(question)
-    scores = _score_pages(slides, keywords, page_refs)
+    q = _analyze_question(question)
+    page_refs, keywords, targets, is_broad = q["page_refs"], q["keywords"], q["targets"], q["broad"]
+    scores = _score_pages(slides, keywords, page_refs, targets)
     ranked = sorted([int(s["page"]) for s in slides if scores.get(int(s["page"]), 0) > 0],
                     key=lambda p: (-scores[p], p))
-    is_broad = bool(_BROAD_RE.search(question or ""))
+    evidence = find_original_evidence(slides, targets)
+    evidence_pages = sorted({e["page"] for e in evidence})
 
-    hits = len(set(page_refs) | set(ranked))
+    hits = len(set(page_refs) | set(ranked) | set(evidence_pages))
     cap = MAX_SELECTED_PAGES if is_broad else min(
         MAX_SELECTED_PAGES, max(min(hits, MAX_SELECTED_PAGES), min(hits + 6, SUPPLEMENT_LIMIT))
     )
@@ -245,7 +413,9 @@ def select_pages_for_question(slides, question):
         used_chars += n
         return True
 
-    # 1) 显式页码 + 关键词命中页优先（宽泛问题先留名额给全册代表页）
+    # 1) 原文命中页 + 显式页码 + 关键词命中页优先
+    for p in evidence_pages:
+        add(p)
     for p in page_refs:
         add(p)
     for p in (ranked[:5] if is_broad else ranked):
@@ -258,7 +428,7 @@ def select_pages_for_question(slides, question):
             add(p)
     # 3) 相关页不够：补相邻页，再补全册均匀代表页/其他页
     if len(ranked) < MIN_SELECTED_PAGES or used_chars < MIN_SELECTED_CHARS:
-        anchors = (page_refs + ranked)[:10]
+        anchors = (evidence_pages + page_refs + ranked)[:10]
         for delta in (1, -1, 2, -2):
             for a in anchors:
                 add(a + delta)
@@ -273,6 +443,9 @@ def select_pages_for_question(slides, question):
     if is_broad:
         desc = (f"整份课件（共 {total} 页；宽泛问题：按标题/大纲与代表性页面抽取，"
                 f"送入 {len(chosen)} 页：第 {_fmt_pages(chosen)} 页，未逐页覆盖全部细节）")
+    elif evidence_pages:
+        desc = (f"整份课件（共 {total} 页；原文命中 {len(evidence_pages)} 页，"
+                f"送入 {len(chosen)} 页：第 {_fmt_pages(chosen)} 页）")
     elif ranked:
         desc = (f"整份课件（共 {total} 页；关键词命中 {len(ranked)} 页，"
                 f"送入 {len(chosen)} 页：第 {_fmt_pages(chosen)} 页）")
@@ -280,7 +453,8 @@ def select_pages_for_question(slides, question):
         desc = (f"整份课件（共 {total} 页；关键词未直接命中，已补充参考页 "
                 f"{len(chosen)} 页：第 {_fmt_pages(chosen)} 页）")
     info = {"broad": is_broad, "ranked": ranked, "keywords": keywords,
-            "page_refs": page_refs, "selected_pages": chosen, "total_pages": total}
+            "page_refs": page_refs, "targets": [t["term"] for t in targets],
+            "evidence": evidence, "selected_pages": chosen, "total_pages": total}
     return selected, desc, info
 
 def _parse_pages(scope, slides):
@@ -322,23 +496,85 @@ def answer_question(ppt, scope, question, cfg):
     if not slides:
         return {"ok": False, "message": "该课件没有可提取的文字内容，无法提问"}
     is_all = not scope or scope == "all"
+    q = _analyze_question(question)
+    targets = q["targets"]
     if is_all:
         selected, desc, info = select_pages_for_question(slides, question)
     else:
         selected, desc = _parse_pages(scope, slides)
         info = {"broad": False, "ranked": [], "keywords": [], "page_refs": [],
+                "targets": [t["term"] for t in targets], "evidence": [],
                 "selected_pages": [int(s["page"]) for s in (selected or [])], "total_pages": len(slides)}
     if selected is None:
         return {"ok": False, "error_code": "invalid_page", "message": desc or "页码格式无效，请用如 2 或 1,3 或 2-4"}
     allowed = {int(s["page"]) for s in selected}
+    if not is_all:
+        info["evidence"] = find_original_evidence(selected, targets)
+    evidence = [e for e in info["evidence"] if e["page"] in allowed]
+    target_names = "、".join(t["term"] for t in targets[:3])
+
+    # A. 有明确提问对象，但全册/所选页完全找不到原文 → 明确判未覆盖，不调用模型、不编造
+    if targets and not evidence:
+        ans = f"课件未覆盖：当前课件所选页面中未找到「{target_names}」相关内容。"
+        if not is_all:
+            other = find_original_evidence(slides, targets, max_occurrences=1)
+            if other:
+                ans += f"（指定页码范围内未出现，但课件第 {other[0]['page']} 页有相关内容，可改用整份提问。）"
+        return {"ok": True, "covered": False, "answer": ans, "source_pages": [], "scope_desc": desc}
+
     text = "\n\n".join(f"【第{s['page']}页】\n{_page_text(s)}" for s in selected)
+
+    # B. 本地定位到原文 → 覆盖判定由本地证据确定，模型只负责「知识解释/拓展」
+    if targets and evidence:
+        ev_block = _format_evidence_block(evidence)
+        ev_pages = sorted({e["page"] for e in evidence})
+        found_terms = {e["term"] for e in evidence}
+        missing = [t["term"] for t in targets if t["term"] not in found_terms]
+        missing_note = ("未在课件中找到的提问词：" + "、".join(missing) + "；不要编造它们的课件内容。") if missing else ""
+        prompt = f"""你是“小北学习助手”。下面「本地已核实的课件原文出处」由程序从课件中定位，请只写【知识解释/拓展】部分。
+要求：
+1. 结合课件原文与语境，先解释/翻译/说明提问概念在课件中的含义，再可补充通用词义或学科知识帮助理解。
+2. 必须明确区分「课件原文出处」与「知识解释/拓展」：补充的课外知识要写明属于拓展，不能说成课件原文。
+3. 不要重复大段原文，不要编造课件里没有的内容，source_pages 只能是下面实际提供的页码。
+{missing_note}
+只返回 JSON：{{"covered":true,"answer":"知识解释/拓展内容","source_pages":[{ev_pages[0]}]}}
+范围：{desc}
+问题：{question}
+【本地已核实的课件原文出处】
+{ev_block}
+【送入模型的课件页面】
+{text}"""
+        msgs = [
+            {"role": "system", "content": "严格区分课件原文与知识拓展，只输出合法 JSON。"},
+            {"role": "user", "content": prompt}
+        ]
+        last = None
+        for _ in range(2):
+            res = _call_api(msgs, cfg, True)
+            if not res.get("ok"):
+                last = res.get("message", "提问失败")
+                if res.get("error_code") in ("no_key", "auth", "balance", "network"):
+                    return res
+                continue
+            d = res["data"]
+            if "answer" in d:
+                explanation = str(d.get("answer") or "").strip()
+                pages = d.get("source_pages") or []
+                if not isinstance(pages, list):
+                    pages = []
+                model_pages = [int(p) for p in pages if str(p).isdigit() and int(p) in allowed]
+                final_pages = sorted(set(ev_pages) | set(model_pages))
+                final_ans = ev_block + "\n\n【知识解释/拓展】\n" + (explanation or "以上为课件原文出处，请结合上下文理解。")
+                return {"ok": True, "covered": True, "answer": final_ans,
+                        "source_pages": final_pages, "scope_desc": desc}
+            last = "AI 返回格式异常，请重试"
+        return {"ok": False, "message": last or "提问失败"}
+
+    # C. 宽泛问题 / 无具体提问对象 → 整份检索或指定页问答，范围说明由模型在回答中给出
     extra = ""
-    if is_all:
-        if info["broad"]:
-            extra = "本次为宽泛问题，请优先依据标题/大纲与代表性页面作答，并在回答开头用一句话说明所依据的页面范围。"
-        elif not info["ranked"]:
-            extra = "注意：本地关键词检索未命中明显相关页，下面仅提供参考页；若页面中没有直接依据，必须 covered=false，不要编造。"
-    prompt = f"""你是“小北学习助手”。严格只根据下面课件页面内容回答，禁止使用课外知识或猜测。
+    if is_all and info["broad"]:
+        extra = "本次为宽泛问题，请优先依据标题/大纲与代表性页面作答，并在回答开头用一句话说明所依据的页面范围。"
+    prompt = f"""你是“小北学习助手”。严格只根据下面课件页面内容回答，禁止编造课件里没有的内容。
 如果所选页面未覆盖问题，必须 covered=false，answer写“当前课件所选页面未覆盖该问题。”。
 source_pages 只能填写下面实际提供的页码，不能编造页码。
 只返回 JSON：{{"covered":true,"answer":"回答","source_pages":[2]}}
